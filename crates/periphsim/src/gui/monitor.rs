@@ -1,4 +1,4 @@
-//! Traffic monitor: every byte in both directions, plus device notes, in a classic list view.
+//! Traffic monitor: every byte in both directions, plus device notes,.
 
 use std::collections::VecDeque;
 
@@ -8,7 +8,7 @@ use periphsim_core::Profile;
 use periphsim_core::matcher::{to_ascii, to_hex};
 use periphsim_engine::{DeviceId, Dir};
 
-use super::classic as c;
+use super::theme as c;
 
 const MAX_LINES: usize = 5000;
 const OUT: Color32 = Color32::from_rgb(0x00, 0x60, 0x00);
@@ -84,7 +84,9 @@ impl Monitor {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui, id: DeviceId) {
+    /// Draws the monitor in exactly `height` points.
+    pub fn ui(&mut self, ui: &mut egui::Ui, id: DeviceId, height: f32) {
+        let top = ui.cursor().top();
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(c::bold("Monitor"));
@@ -123,15 +125,23 @@ impl Monitor {
         });
         ui.add_space(2.0);
         let rows: Vec<&Line> = self.lines.iter().filter(|l| self.visible(l)).collect();
-        let height = ui.available_height() - 4.0;
-        c::sunken(ui, height, |ui| {
+        let list_height = (height - (ui.cursor().top() - top)).max(40.0);
+        c::sunken(ui, list_height, |ui| {
             c::list_header(ui, &[("Time", 96.0), ("", 30.0), ("Peer", 170.0), ("Bytes", 50.0), ("Data", 0.0)]);
-            let row_h = 16.0;
-            egui::ScrollArea::both().id_salt(("mon", id)).auto_shrink([false, false]).stick_to_bottom(true).show_rows(
-                ui,
-                row_h,
-                rows.len(),
-                |ui, range| {
+            let row_h = 17.0;
+            if rows.is_empty() {
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("  Nothing yet. Start the device and connect your application.").color(c::GRAY_TEXT),
+                );
+                return;
+            }
+            egui::ScrollArea::both()
+                .id_salt(("mon", id))
+                .max_height(ui.available_height())
+                .auto_shrink([false, false])
+                .stick_to_bottom(true)
+                .show_rows(ui, row_h, rows.len(), |ui, range| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for l in &rows[range] {
                         let (rect, _) = ui.allocate_exact_size(
@@ -176,13 +186,7 @@ impl Monitor {
                             }
                         }
                     }
-                },
-            );
-            if rows.is_empty() {
-                ui.label(
-                    RichText::new("  Nothing yet. Start the device and connect your application.").color(c::GRAY_TEXT),
-                );
-            }
+                });
         });
     }
 

@@ -7,8 +7,8 @@ use periphsim_core::matcher::parse_hex;
 use periphsim_core::profile::SendMode;
 use periphsim_engine::{DeviceId, Engine, Trigger};
 
-use super::classic::{self as c, FACE};
 use super::monitor::{Line, Monitor};
+use super::theme as c;
 
 pub struct State {
     pub frame_pick: String,
@@ -19,6 +19,8 @@ pub struct State {
     pub overrides: IndexMap<String, (bool, String)>,
     /// Values that went into the last message.
     pub values: IndexMap<String, String>,
+    /// Height of the monitor below the controls, changed with the splitter.
+    pub monitor_height: f32,
 }
 
 impl State {
@@ -30,6 +32,7 @@ impl State {
             raw_hex: false,
             overrides: IndexMap::new(),
             values: IndexMap::new(),
+            monitor_height: 250.0,
         };
         s.sync(profile);
         s
@@ -50,29 +53,53 @@ impl State {
 
 pub fn show(ui: &mut Ui, st: &mut State, monitor: &mut Monitor, engine: &Engine, id: DeviceId, profile: &Profile) {
     let running = engine.is_running(id);
-    egui::Panel::bottom(("monitor", id))
-        .resizable(true)
-        .default_size(260.0)
-        .size_range(110.0..=900.0)
-        .frame(egui::Frame::new().fill(FACE).inner_margin(egui::Margin::symmetric(6, 2)))
-        .show(ui, |ui| monitor.ui(ui, id));
+    // Fixed split: controls on top (scrolling), a drag handle, then the monitor. Every part gets an
+    // exact height, so the monitor can never grow over the controls.
+    const HANDLE: f32 = 7.0;
+    // Two item gaps: controls | handle | monitor.
+    let total = ui.available_height() - 2.0 * ui.spacing().item_spacing.y;
+    let width = ui.available_width();
+    let max_monitor = (total - 140.0 - HANDLE).max(120.0);
+    st.monitor_height = st.monitor_height.clamp(120.0, max_monitor);
+    let top_height = (total - st.monitor_height - HANDLE).max(0.0);
 
-    egui::CentralPanel::no_frame().show(ui, |ui| {
-        egui::ScrollArea::vertical().id_salt(("run", id)).auto_shrink([false, false]).show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                let half = (ui.available_width() - 8.0) / 2.0;
-                ui.vertical(|ui| {
-                    ui.set_width(half);
-                    send_group(ui, st, monitor, engine, id, profile, running);
-                    raw_group(ui, st, monitor, engine, id, running);
+    ui.allocate_ui_with_layout(egui::vec2(width, top_height), egui::Layout::top_down(egui::Align::Min), |ui| {
+        ui.set_min_size(egui::vec2(width, top_height));
+        egui::ScrollArea::vertical().id_salt(("run", id)).max_height(top_height).auto_shrink([false, false]).show(
+            ui,
+            |ui| {
+                ui.horizontal_top(|ui| {
+                    let half = (ui.available_width() - 12.0) / 2.0;
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        send_group(ui, st, monitor, engine, id, profile, running);
+                        raw_group(ui, st, monitor, engine, id, running);
+                    });
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        fields_group(ui, st, engine, id);
+                        faults_group(ui, engine, id);
+                    });
                 });
-                ui.vertical(|ui| {
-                    ui.set_width(half);
-                    fields_group(ui, st, engine, id);
-                    faults_group(ui, engine, id);
-                });
-            });
-        });
+                ui.add_space(4.0);
+            },
+        );
+    });
+
+    let (handle, resp) = ui.allocate_exact_size(egui::vec2(width, HANDLE), egui::Sense::drag());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    if resp.dragged() {
+        st.monitor_height = (st.monitor_height - resp.drag_delta().y).clamp(120.0, max_monitor);
+    }
+    let color = if resp.hovered() || resp.dragged() { c::ACCENT } else { c::BORDER };
+    ui.painter().line_segment(
+        [egui::pos2(handle.left(), handle.center().y), egui::pos2(handle.right(), handle.center().y)],
+        egui::Stroke::new(if resp.hovered() || resp.dragged() { 2.0 } else { 1.0 }, color),
+    );
+
+    let monitor_height = st.monitor_height;
+    ui.allocate_ui_with_layout(egui::vec2(width, monitor_height), egui::Layout::top_down(egui::Align::Min), |ui| {
+        monitor.ui(ui, id, monitor_height);
     });
 }
 
@@ -97,7 +124,7 @@ fn send_group(
         });
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if c::button_sized(ui, running, "Send now  (F9)", 120.0).clicked() {
+            if c::primary_button(ui, running, "Send now  (F9)").clicked() {
                 send(st, monitor, engine, id);
             }
             if !running {

@@ -1,12 +1,12 @@
-//! Desktop UI in a classic style: menu bar, toolbar, device list on the left, Run / Settings tabs
+//! Desktop UI: menu bar, toolbar, device list on the left, Run / Settings tabs
 //! for the selected device, status bar at the bottom.
 
 mod bytes;
-mod classic;
 mod help;
 mod monitor;
 mod run;
 mod settings;
+mod theme;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -18,8 +18,8 @@ use periphsim_engine::{DeviceId, Engine, Event, LinkState, slug};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
-use classic::{self as c, FACE};
 use monitor::{Line, Monitor};
+use theme::{self as c, FACE};
 
 const SESSION_FILE: &str = "periphsim-session.toml";
 
@@ -431,22 +431,31 @@ impl eframe::App for App {
         }
         self.shortcuts(&ctx);
 
-        let bar = egui::Frame::new().fill(FACE).inner_margin(egui::Margin::symmetric(4, 2));
-        egui::Panel::top("menu").frame(bar).show(ui, |ui| self.menu_bar(ui));
-        egui::Panel::top("toolbar").frame(bar).show(ui, |ui| self.toolbar(ui));
-        egui::Panel::bottom("statusbar").frame(bar).show(ui, |ui| self.status_bar(ui));
+        let white = egui::Frame::new().fill(c::WINDOW).inner_margin(egui::Margin::symmetric(6, 3));
+        egui::Panel::top("menu").frame(white).show(ui, |ui| self.menu_bar(ui));
+        egui::Panel::top("toolbar")
+            .frame(
+                egui::Frame::new()
+                    .fill(c::WINDOW)
+                    .inner_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 8 })
+                    .stroke(egui::Stroke::NONE),
+            )
+            .show(ui, |ui| self.toolbar(ui));
+        egui::Panel::bottom("statusbar")
+            .frame(egui::Frame::new().fill(FACE).inner_margin(egui::Margin::symmetric(6, 4)))
+            .show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("devices")
             .resizable(true)
             .default_size(300.0)
             .size_range(200.0..=460.0)
-            .frame(egui::Frame::new().fill(FACE).inner_margin(6))
+            .frame(egui::Frame::new().fill(FACE).inner_margin(egui::Margin { left: 10, right: 8, top: 10, bottom: 8 }))
             .show(ui, |ui| self.device_list(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(FACE).inner_margin(6)).show(ui, |ui| {
-            match self.selected {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(FACE).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 }))
+            .show(ui, |ui| match self.selected {
                 Some(i) if i < self.devices.len() => self.device_page(ui, i),
                 _ => self.getting_started(ui),
-            }
-        });
+            });
         self.dialogs(&ctx);
     }
 }
@@ -630,7 +639,7 @@ impl App {
         ui.horizontal(|ui| {
             let cell = |ui: &mut egui::Ui, w: f32, text: &str, color: egui::Color32| {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 20.0), egui::Sense::hover());
-                c::bevel(ui.painter(), rect, false);
+                c::frame_box(ui.painter(), rect);
                 let p = ui.painter_at(rect.shrink(2.0));
                 p.text(
                     rect.left_center() + egui::vec2(5.0, 0.0),
@@ -878,7 +887,7 @@ impl App {
                 if c::button(ui, true, "Cancel").clicked() {
                     cancel = true;
                 }
-                if c::button(ui, true, "Create").clicked() {
+                if c::primary_button(ui, true, "Create").clicked() {
                     create = true;
                 }
             });
@@ -1046,7 +1055,7 @@ impl App {
             );
             ui.add_space(4.0);
             ui.label(RichText::new(env!("CARGO_PKG_REPOSITORY")).color(c::BLUE));
-            ui.label(RichText::new("MIT License. Fonts: DejaVu (Bitstream Vera license).").color(c::GRAY_TEXT));
+            ui.label(RichText::new("MIT License. Fonts: Noto Sans (OFL 1.1), DejaVu Sans Mono.").color(c::GRAY_TEXT));
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if c::button(ui, true, "OK").clicked() {
@@ -1061,12 +1070,54 @@ impl App {
 }
 
 fn dialog_frame() -> egui::Frame {
-    egui::Frame::new().fill(FACE).stroke(egui::Stroke::new(1.0, c::DARK)).inner_margin(12)
+    egui::Frame::new()
+        .fill(c::WINDOW)
+        .stroke(egui::Stroke::new(1.0, c::BORDER_STRONG))
+        .corner_radius(8)
+        .shadow(egui::Shadow { offset: [0, 6], blur: 24, spread: 0, color: egui::Color32::from_black_alpha(50) })
+        .inner_margin(18)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The monitor must keep its place while traffic streams in (it used to grow upwards over the
+    /// controls, a little every frame).
+    #[test]
+    fn monitor_stays_in_place() {
+        use egui_kittest::kittest::Queryable;
+        let dir = std::env::temp_dir().join(format!("periphsim-mon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut harness = egui_kittest::Harness::builder().with_size([1200.0, 780.0]).build_eframe(|cc| {
+            c::setup(&cc.egui_ctx);
+            App::with_session(vec![], dir.join("session.toml")).unwrap()
+        });
+        {
+            let app = harness.state_mut();
+            let mut p = presets::get("empty").unwrap().profile();
+            p.transport =
+                periphsim_core::Transport::Udp { bind: "127.0.0.1:0".into(), target: Some("127.0.0.1:9".into()) };
+            p.send.mode = periphsim_core::profile::SendMode::Interval;
+            p.send.interval_ms = 5;
+            app.add_device(p, true);
+        }
+        let place = |h: &egui_kittest::Harness<'_, App>| {
+            (
+                h.get_by_label("Monitor").rect().top(),
+                h.get_by_label("Send now  (F9)").rect().top(),
+                h.get_by_label("Run").rect().left(),
+            )
+        };
+        harness.run_steps(5);
+        let first = place(&harness);
+        for _ in 0..60 {
+            harness.step();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(place(&harness), first);
+        harness.state().engine.stop_all();
+    }
 
     /// Renders the README screenshots with live traffic. Needs a GPU or a software Vulkan driver
     /// (lavapipe): `cargo test -p periphsim screenshot -- --ignored`.

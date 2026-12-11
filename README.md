@@ -34,7 +34,7 @@ describe that protocol once in a small TOML profile and then:
   batched requests are buffered per peer.
 - **Fault injection:** delay, jitter, drop, corrupt, junk prefix and split, all changeable while
   running.
-- **Desktop UI:** a plain, classic Windows-style window: menu bar, toolbar, device list, and per
+- **Desktop UI:** a regular desktop window (menu bar, toolbar, device list, status bar) and per
   device a *Run* tab (send, fixed values, raw bytes, faults, monitor) and a *Settings* tab where every
   part of the device is a form with a live preview. No TOML needed; the text form stays available
   for experts.
@@ -211,5 +211,5 @@ profiles/                 built-in presets (embedded in the binary)
 
 MIT
 
-The bundled DejaVu fonts (`crates/periphsim/assets/fonts`) are under their own permissive license,
-see `LICENSE-DejaVu.txt` there.
+The bundled fonts (Noto Sans, DejaVu Sans Mono in `crates/periphsim/assets/fonts`) are under their own
+permissive licenses, see the `LICENSE-*.txt` files there.

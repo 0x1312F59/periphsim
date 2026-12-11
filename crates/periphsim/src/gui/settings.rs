@@ -9,7 +9,7 @@ use periphsim_core::profile::{ColumnRef, FieldSpec, Flow, FrameSpec, Order, Pari
 use periphsim_core::{Profile, Renderer};
 
 use super::bytes::{self, Part};
-use super::classic::{self as c, FACE};
+use super::theme::{self as c, FACE};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -116,7 +116,9 @@ pub fn show(
                         action = Action::Revert;
                     }
                     let ok = dirty && st.check.problem.is_none();
-                    if c::button(ui, ok, "Apply").on_hover_text("Save these settings to the device (Ctrl+S)").clicked()
+                    if c::primary_button(ui, ok, "Apply")
+                        .on_hover_text("Save these settings to the device (Ctrl+S)")
+                        .clicked()
                     {
                         action = Action::Apply;
                     }
@@ -1106,11 +1108,11 @@ fn part_settings(ui: &mut Ui, s: impl std::hash::Hash + std::fmt::Debug + Copy, 
         }
         Part::Check { algo, out, range } => {
             let mut a = algo.as_str();
-            if c::combo(ui, (s, "algo"), &mut a, bytes::CHECKSUMS, 175.0) {
+            if c::combo(ui, (s, "algo"), &mut a, bytes::CHECKSUMS, 150.0) {
                 *algo = a.to_string();
             }
             let mut o = out.as_str();
-            if c::combo(ui, (s, "out"), &mut o, bytes::CHECK_OUTPUTS, 150.0) {
+            if c::combo(ui, (s, "out"), &mut o, bytes::CHECK_OUTPUTS, 135.0) {
                 *out = o.to_string();
             }
             ui.label("range:");
@@ -1243,9 +1245,13 @@ fn replies(ui: &mut Ui, p: &mut Profile, dev: u64) {
         let mut remove = None;
         egui::Grid::new(("replies", dev)).num_columns(6).striped(true).spacing([6.0, 4.0]).show(ui, |ui| {
             // Fixed header widths: grid columns otherwise keep the width of their first frame.
-            for (h, w) in
-                [("#", 0.0), ("Match type", 0.0), ("When received data contains", 204.0), ("Answer with", 0.0), ("After", 0.0)]
-            {
+            for (h, w) in [
+                ("#", 0.0),
+                ("Match type", 0.0),
+                ("When received data contains", 204.0),
+                ("Answer with", 0.0),
+                ("After", 0.0),
+            ] {
                 let label = egui::Label::new(RichText::new(h).color(c::GRAY_TEXT));
                 if w > 0.0 {
                     ui.add_sized([w, 16.0], label);
