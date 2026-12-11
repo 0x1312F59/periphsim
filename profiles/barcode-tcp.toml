@@ -1,9 +1,8 @@
-# Fixed-mount barcode scanner on TCP: sends EAN-13 codes terminated by CR LF
 name = "Barcode scanner"
 description = """
-Many fixed-mount / industrial scanners act as a TCP server and push each decoded code followed by
-CR LF. Codes are random EAN-13 with a valid check digit; type a code in the field override to
-send a specific one."""
+A fixed-mount scanner acting as a TCP server: each decoded code is pushed followed by CR LF.
+Codes are random EAN-13 with a valid check digit; set a fixed value on the Run tab to send a
+specific code."""
 
 [transport]
 kind = "tcp_server"

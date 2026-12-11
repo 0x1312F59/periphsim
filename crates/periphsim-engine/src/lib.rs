@@ -246,7 +246,7 @@ impl Engine {
         self.devices().get(&id).map(|s| s.status.lock().unwrap_or_else(|e| e.into_inner()).clone())
     }
 
-    /// Finds a device by id, exact name, or slug (`"RFID reader (client mode)"` → `rfid-reader-client-mode`).
+    /// Finds a device by id, exact name, or slug (`"RFID reader (client)"` → `rfid-reader-client`).
     pub fn find(&self, key: &str) -> Option<DeviceId> {
         let devices = self.devices();
         if let Ok(id) = key.parse::<DeviceId>()

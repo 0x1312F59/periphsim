@@ -1,8 +1,7 @@
-# Modbus RTU temperature/humidity sensor (slave 1) answering "read holding registers"
-name = "Modbus RTU sensor"
+name = "Modbus sensor"
 description = """
-Answers function 0x03 requests to slave 1 with two registers: temperature and humidity, both x10
-(253 = 25.3). Example request: 01 03 00 00 00 02 C4 0B. Response length and CRC are computed."""
+A Modbus RTU slave (address 1) answering function 03 (read holding registers) with two
+registers: temperature and humidity, both x10. Example request: 01 03 00 00 00 02 C4 0B."""
 
 [transport]
 kind = "serial"

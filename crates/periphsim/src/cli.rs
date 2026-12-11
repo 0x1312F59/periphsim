@@ -48,7 +48,7 @@ pub fn presets(id: Option<String>) -> anyhow::Result<()> {
         }
         None => {
             for p in presets::ALL {
-                println!("{:<22} {}", p.id, p.title());
+                println!("{:<22} {}", p.id, p.title);
             }
             println!("\nRun one: periphsim run preset:<id>   Copy one: periphsim presets <id> > my-device.toml");
         }

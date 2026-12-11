@@ -6,7 +6,7 @@ them without the hardware on your desk.
 
 One portable executable with a desktop UI, a headless CLI, and an HTTP API for automated tests.
 
-![periphsim UI: an RFID reader streaming tags to a connected client](docs/screenshot.png)
+![periphsim: an RFID reader streaming tags to a connected client](docs/screenshot.png)
 
 ## Why
 
@@ -34,14 +34,39 @@ describe that protocol once in a small TOML profile and then:
   batched requests are buffered per peer.
 - **Fault injection:** delay, jitter, drop, corrupt, junk prefix and split, all changeable while
   running.
-- **Desktop UI:** device list, live field values and overrides, a profile editor with validation,
-  fault sliders, and a traffic monitor (text / hex / both).
+- **Desktop UI:** a plain, classic Windows-style window: menu bar, toolbar, device list, and per
+  device a *Run* tab (send, fixed values, raw bytes, faults, monitor) and a *Settings* tab where every
+  part of the device is a form with a live preview. No TOML needed; the text form stays available
+  for experts.
 - **Control API:** start/stop, trigger frames with one-shot field values, send raw bytes, and set
   overrides and faults from tests.
 - **Portable:** a single `periphsim.exe` with the session saved next to it. No installer and no
   runtime.
 
 ## Quick start
+
+### Desktop
+
+1. Start `periphsim.exe`. **File > New device** (Ctrl+N) and pick the template closest to your
+   device, e.g. *Weighing scale - continuous output*. Templates describe a common way a kind of device
+   talks; they are not tied to a brand or model.
+2. The *Settings* tab opens at **Connection**: choose TCP server, TCP client, UDP or a serial port and
+   fill in the address or COM port.
+3. Optionally adjust **Data fields** (the changing values), **Messages** (text line or bytes, with
+   lengths and checksums; the preview shows exactly what is sent), **Sending** (timer or manual) and
+   **Replies** (answers to requests). Press **Apply**.
+4. Press **Start** (F5) and point your application at the device. In the *Run* tab, **Send** (F9)
+   sends a message, a ticked *Fixed value* sends exactly what you typed, and *Fault injection* adds
+   delays or broken messages. Every byte shows in the monitor.
+
+**Help > Quick start** (F1) repeats these steps inside the program.
+
+<p>
+<img src="docs/screenshot-new.png" width="49%" alt="New device dialog with generic templates">
+<img src="docs/screenshot-settings.png" width="49%" alt="Settings: a binary message built from parts, with a preview">
+</p>
+
+### Command line
 
 ```sh
 periphsim                                   # desktop UI
@@ -55,7 +80,7 @@ Example: a reader that connects to your backend on port 2077, then pushes tags f
 
 ```sh
 periphsim run reader.toml --api 127.0.0.1:8790 &
-curl -X POST localhost:8790/devices/rfid-reader-client-mode/trigger \
+curl -X POST localhost:8790/devices/rfid-reader-client/trigger \
      -H 'content-type: application/json' \
      -d '{"fields": {"epc": "E2000017221101441890ABCD"}}'
 ```
@@ -64,7 +89,8 @@ curl -X POST localhost:8790/devices/rfid-reader-client-mode/trigger \
 
 | id | device | transport |
 |---|---|---|
-| `rfid-uhf-tcp-client` | UHF RFID reader (HW-VX6330K style frame: Len, Adr, 0xEE, Status, EPC, CRC-16/MCRF4XX) pushing to your server | TCP client |
+| `empty` | A blank device to fill in yourself | TCP server |
+| `rfid-uhf-tcp-client` | UHF RFID reader, binary frame (length, address, command, status, EPC, CRC-16) pushed to your server | TCP client |
 | `rfid-uhf-tcp-server` | Same reader listening for your application | TCP server |
 | `scale-continuous` | Weighing indicator streaming `ST/US,GS,+000250.5kg` | Serial |
 | `scale-on-request` | Indicator answering `Q` with a reading and `Z` with `OK` | Serial |
@@ -149,7 +175,7 @@ cargo zigbuild --release -p periphsim --target x86_64-pc-windows-gnu
 
 `Cargo.lock` pins `socket2` to 0.6.5: 0.6.6 does not compile for `x86_64-pc-windows-gnu`.
 
-The README screenshot is rendered headless with live traffic:
+The README screenshots are rendered headless with live traffic:
 `cargo test -p periphsim screenshot -- --ignored` (needs a GPU or the lavapipe Vulkan driver).
 
 ### Layout
@@ -165,9 +191,8 @@ profiles/                 built-in presets (embedded in the binary)
 
 - **Windows build not yet tested on Windows hardware:** the Windows `.exe` is cross-compiled. The
   engine and tests run on Linux, but the UI has not been exercised on a real Windows machine yet.
-- **Vendor frames are approximations:** frame layouts for vendor devices come from parsers that
-  consume them, not from vendor documentation. The RFID preset matches the frames a production
-  backend accepts from HW-VX6330K readers; command/answer modes of real readers are not modelled.
+- **Presets are generic:** they model common ways each class of device communicates, not any
+  particular product. Adjust the frame layout to the protocol document of your device.
 - **No protocol state machines:** reply rules are stateless pattern → frame mappings. A Modbus slave
   with a register map, or a reader with a login handshake, needs one rule per request shape.
 - **No camera or video:** CCTV snapshots and RTSP are not implemented. USB HID devices (keyboard-wedge
@@ -185,3 +210,6 @@ profiles/                 built-in presets (embedded in the binary)
 ## License
 
 MIT
+
+The bundled DejaVu fonts (`crates/periphsim/assets/fonts`) are under their own permissive license,
+see `LICENSE-DejaVu.txt` there.

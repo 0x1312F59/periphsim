@@ -1,10 +1,8 @@
-# UHF RFID reader in TCP server mode: your app connects to it and receives tag reads
-name = "RFID reader (server mode)"
+name = "RFID reader (server)"
 description = """
-The reader listens (port 6000 on many UHF readers) and the application connects to it.
-This profile streams a random tag every second to every connected client, same frame layout as the
-client-mode preset. Real readers in answer mode wait for an inventory command first: add a
-[[reply]] rule for your command bytes if your application polls."""
+A UHF RFID reader in TCP server mode: your application connects to it and receives tag reads.
+Streams a random tag about every second to every connected client, same frame layout as the
+client-mode template. If your application polls with a command, add a reply rule for it."""
 
 [transport]
 kind = "tcp_server"
@@ -13,7 +11,6 @@ bind = "127.0.0.1:6000"
 [fields.epc]
 gen = "hex"
 bytes = 12
-prefix = ""
 
 [frames.tag]
 bytes = ["@len:u8", "00", "EE", "00", "{epc:hex}", "@crc16_mcrf4xx:le"]

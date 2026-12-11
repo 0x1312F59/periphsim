@@ -148,18 +148,17 @@ async fn control_api_triggers_device() {
             out
         }
     };
-    assert!(http("POST", "/devices/rfid-reader-client-mode/start", "").await.starts_with("HTTP/1.1 204"));
+    assert!(http("POST", "/devices/rfid-reader-client/start", "").await.starts_with("HTTP/1.1 204"));
     let (mut sock, _) = timeout(Duration::from_secs(3), listener.accept()).await.unwrap().unwrap();
     wait_state(&engine, id, LinkState::Ready).await;
     let resp =
-        http("POST", "/devices/rfid-reader-client-mode/trigger", r#"{"fields":{"epc":"E28068940000501234567890"}}"#)
-            .await;
+        http("POST", "/devices/rfid-reader-client/trigger", r#"{"fields":{"epc":"E28068940000501234567890"}}"#).await;
     assert!(resp.starts_with("HTTP/1.1 202"), "{resp}");
     let mut buf = [0u8; 18];
     timeout(Duration::from_secs(3), sock.read_exact(&mut buf)).await.unwrap().unwrap();
     assert_eq!(parse_uhf(&buf), "E28068940000501234567890");
 
-    let resp = http("POST", "/devices/rfid-reader-client-mode/trigger", r#"{"fields":{"nope":"1"}}"#).await;
+    let resp = http("POST", "/devices/rfid-reader-client/trigger", r#"{"fields":{"nope":"1"}}"#).await;
     assert!(resp.starts_with("HTTP/1.1 400"), "{resp}");
     let resp = http("GET", "/devices", "").await;
     assert!(resp.contains("\"state\":\"ready\"") && resp.contains("\"frames_sent\":1"), "{resp}");

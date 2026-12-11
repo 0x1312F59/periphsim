@@ -10,7 +10,7 @@ pub enum Algo {
     Lrc8,
     /// CRC-16/MODBUS (poly 0x8005 reflected, init 0xFFFF).
     Crc16Modbus,
-    /// CRC-16/MCRF4XX (poly 0x1021 reflected, init 0xFFFF): Chafon / HW-VX UHF readers.
+    /// CRC-16/MCRF4XX (poly 0x1021 reflected, init 0xFFFF): common in UHF RFID readers.
     Crc16Mcrf4xx,
     /// CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF).
     Crc16Ccitt,

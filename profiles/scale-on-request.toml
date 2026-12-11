@@ -1,8 +1,7 @@
-# Weighing indicator on RS232 that only answers when polled with "Q"
 name = "Scale (on request)"
 description = """
-Command mode: the application sends `Q` + CR LF and the indicator answers with one reading.
-`Z` answers `OK` (zero). Change the patterns under [[reply]] to match your indicator."""
+A weighing indicator in command mode: your application sends Q + CR LF and gets one reading
+back; Z + CR LF answers OK. Change the reply rules to the commands of your indicator."""
 
 [transport]
 kind = "serial"

@@ -429,7 +429,7 @@ mod tests {
         assert_eq!(f.render(&Ctx::new()).unwrap(), b"$GPGLL,5300.97914,N,00259.98174,E,125926,A*28\r\n");
     }
 
-    /// Frame layout of a HW-VX6330K in active mode: Len Adr Cmd Status EPC CRC16(LE).
+    /// Common UHF reader push frame: Len Adr Cmd Status EPC CRC16(LE).
     #[test]
     fn uhf_reader_frame() {
         let items: Vec<String> =

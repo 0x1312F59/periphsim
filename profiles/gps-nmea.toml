@@ -1,8 +1,7 @@
-# GPS receiver streaming NMEA 0183 GGA sentences over UDP (port 10110)
-name = "GPS (NMEA over UDP)"
+name = "GPS (NMEA)"
 description = """
-One $GPGGA sentence per second with the NMEA XOR checksum. Shows a text frame with a computed
-checksum: `*{@xor8(1..-1)}` covers everything between `$` and `*`."""
+A GPS receiver sending one NMEA 0183 GGA sentence per second over UDP, with the standard XOR
+checksum computed between $ and *."""
 
 [transport]
 kind = "udp"
@@ -12,7 +11,6 @@ target = "127.0.0.1:10110"
 gen = "time"
 format = "%H%M%S.00"
 
-# Fraction of the latitude minutes, so the position wanders a little.
 [fields.lat_frac]
 gen = "range"
 min = 1000
