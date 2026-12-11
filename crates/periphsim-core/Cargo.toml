@@ -1,0 +1,16 @@
+[package]
+name = "periphsim-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chrono = "0.4.46"
+indexmap = { version = "2.14.2", features = ["serde"] }
+rand = "0.10.5"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+toml = { version = "1.2.3", features = ["preserve_order"] }

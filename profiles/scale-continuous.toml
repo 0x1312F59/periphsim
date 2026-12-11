@@ -1,0 +1,39 @@
+# Weighing indicator on RS232, continuous output (ST/US,GS,+0001234.5kg)
+name = "Scale (continuous)"
+description = """
+Typical weighing indicator in stream mode: 5 readings per second, `US` (unstable) while the
+load settles and `ST` once it is stable. `port = "virtual"` creates a pseudo terminal on
+Linux/macOS (the path is shown in the status). On Windows use a com0com pair, e.g. COM5<->COM6,
+put COM5 here and open COM6 in your application."""
+
+[transport]
+kind = "serial"
+port = "virtual"
+baud = 9600
+data_bits = 8
+parity = "none"
+stop_bits = 1
+
+[fields.weight]
+gen = "walk"
+rest = 0.0
+min = 250.0
+max = 1500.0
+rate = 0.3
+noise = 2.0
+resolution = 0.5
+hold = 15
+idle = 10
+
+[fields.status]
+gen = "pick"
+when = "weight_stable"
+then = "ST"
+else = "US"
+
+[frames.reading]
+text = "{status},GS,{weight:+09.1}kg\r\n"
+
+[send]
+mode = "interval"
+interval_ms = 200

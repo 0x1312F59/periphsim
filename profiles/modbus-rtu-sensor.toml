@@ -1,0 +1,28 @@
+# Modbus RTU temperature/humidity sensor (slave 1) answering "read holding registers"
+name = "Modbus RTU sensor"
+description = """
+Answers function 0x03 requests to slave 1 with two registers: temperature and humidity, both x10
+(253 = 25.3). Example request: 01 03 00 00 00 02 C4 0B. Response length and CRC are computed."""
+
+[transport]
+kind = "serial"
+port = "virtual"
+baud = 9600
+
+[fields.temp]
+gen = "range"
+min = 250
+max = 300
+
+[fields.hum]
+gen = "range"
+min = 550
+max = 700
+
+[frames.registers]
+bytes = ["01 03", "@len(3..-2):u8", "{temp:u16be}", "{hum:u16be}", "@crc16_modbus"]
+
+[[reply]]
+match = "regex:(?s-u)\\x01\\x03.{6}"
+frame = "registers"
+delay_ms = 10

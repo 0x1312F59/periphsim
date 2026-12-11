@@ -1,0 +1,39 @@
+# Weighing indicator on RS232 that only answers when polled with "Q"
+name = "Scale (on request)"
+description = """
+Command mode: the application sends `Q` + CR LF and the indicator answers with one reading.
+`Z` answers `OK` (zero). Change the patterns under [[reply]] to match your indicator."""
+
+[transport]
+kind = "serial"
+port = "virtual"
+baud = 9600
+
+[fields.weight]
+gen = "walk"
+min = 100.0
+max = 900.0
+rate = 0.4
+resolution = 0.1
+hold = 20
+
+[fields.status]
+gen = "pick"
+when = "weight_stable"
+then = "ST"
+else = "US"
+
+[frames.reading]
+text = "{status},NT,{weight:+08.1}kg\r\n"
+
+[frames.ok]
+text = "OK\r\n"
+
+[[reply]]
+match = "Q\r\n"
+frame = "reading"
+delay_ms = 30
+
+[[reply]]
+match = "Z\r\n"
+frame = "ok"

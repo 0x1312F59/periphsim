@@ -1,0 +1,26 @@
+# UHF RFID reader (HW-VX6330K style) in TCP client mode: connects to your server and pushes tags
+name = "RFID reader (client mode)"
+description = """
+The reader dials out to the application (like a HW-VX6330K set to TCP Client with a Remote IP/Port)
+and sends one frame per tag read: Len, Adr, Cmd 0xEE, Status, EPC (12 bytes), CRC-16/MCRF4XX.
+Press "Send" (or POST /devices/<name>/trigger) to simulate a tag passing the antenna."""
+
+[transport]
+kind = "tcp_client"
+connect = "127.0.0.1:2077"
+reconnect_ms = 2000
+
+[fields.epc]
+gen = "list"
+order = "random"
+values = [
+  "E2000017221101441890ABCD",
+  "E2000017221101441890ABCE",
+  "E28068940000501234567890",
+]
+
+[frames.tag]
+bytes = ["@len:u8", "00", "EE", "00", "{epc:hex}", "@crc16_mcrf4xx:le"]
+
+[send]
+mode = "manual"
