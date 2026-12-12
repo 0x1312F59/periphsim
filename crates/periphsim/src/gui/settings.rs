@@ -233,7 +233,7 @@ fn addr_inputs(ui: &mut Ui, salt: (u64, &str), addr: &mut String, host_label: &s
 }
 
 fn default_serial_port() -> String {
-    if cfg!(windows) { "COM1".into() } else { "virtual".into() }
+    if cfg!(windows) { "rfc2217:127.0.0.1:4001".into() } else { "virtual".into() }
 }
 
 fn connection(ui: &mut Ui, st: &mut State, p: &mut Profile, dev: u64) {
@@ -248,7 +248,10 @@ fn connection(ui: &mut Ui, st: &mut State, p: &mut Profile, dev: u64) {
             ("TCP server", "The simulator listens; your application connects to it."),
             ("TCP client", "The simulator connects to your application, and reconnects if the link drops."),
             ("UDP", "The simulator sends datagrams to an address; requests are answered to the sender."),
-            ("Serial port (RS-232 / RS-485)", "Through a COM port: a real one, a USB adapter, or a virtual pair."),
+            (
+                "Serial port (RS-232 / RS-485)",
+                "Through a COM port (real or USB adapter), or a network serial port that needs no driver.",
+            ),
         ];
         for (i, (label, help)) in options.iter().enumerate() {
             if ui.radio(kind == i, *label).clicked() && kind != i {
@@ -339,10 +342,15 @@ fn connection(ui: &mut Ui, st: &mut State, p: &mut Profile, dev: u64) {
                     c::string(ui, (dev, "port"), port, 180.0);
                     ui.menu_button("Choose ▼", |ui| {
                         let ports = st.ports.get_or_insert_with(periphsim_engine::serial_ports).clone();
+                        if ui.button("Network serial port  (RFC 2217, no driver)").clicked() {
+                            *port = "rfc2217:127.0.0.1:4001".into();
+                            ui.close();
+                        }
                         if !cfg!(windows) && ui.button("virtual  (create a port for me)").clicked() {
                             *port = "virtual".into();
                             ui.close();
                         }
+                        ui.separator();
                         for p in &ports {
                             if ui.button(p).clicked() {
                                 *port = p.clone();
@@ -397,17 +405,24 @@ fn connection(ui: &mut Ui, st: &mut State, p: &mut Profile, dev: u64) {
                 );
                 ui.end_row();
             });
-            if cfg!(windows) {
+            if port.starts_with(periphsim_engine::RFC2217_PREFIX) {
                 c::hint(
                     ui,
-                    "To test without cables, install the free com0com driver and create a pair (e.g. COM5 <-> COM6). \
-                     Put COM5 here and open COM6 in your application.",
+                    "Network serial port: no driver or cable needed. Open rfc2217://127.0.0.1:4001 in your \
+                     application (pyserial serial_for_url, or any serial library with RFC 2217 support). Use \
+                     0.0.0.0 instead of 127.0.0.1 to allow other computers.",
+                );
+            } else if cfg!(windows) {
+                c::hint(
+                    ui,
+                    "A real COM port or USB-serial adapter. Without hardware, choose Network serial port (RFC 2217); \
+                     an application that can only open COM ports needs two USB-serial adapters and a null-modem cable.",
                 );
             } else {
                 c::hint(
                     ui,
                     "\"virtual\" creates a port for you; its path (e.g. /dev/pts/3) is shown in the status once started. \
-                     \"virtual:/tmp/ttyScale\" also adds a fixed name.",
+                     \"virtual:/tmp/ttyScale\" also adds a fixed name. Network serial port (RFC 2217) also works.",
                 );
             }
         }),

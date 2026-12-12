@@ -31,11 +31,13 @@ pub const QUICK_START: &[(&str, &str)] = &[
 ];
 
 pub const SERIAL_TIPS: &str = "Serial ports without hardware:\n\
-    - Windows: install the free com0com driver and create a pair, e.g. COM5 <-> COM6. Use COM5 in the simulator \
-      and COM6 in your application.\n\
-    - Linux / macOS: set the port to \"virtual\". The simulator creates it and shows its path (e.g. /dev/pts/3) \
-      once started.\n\
-    - With hardware: two USB-serial adapters connected by a null-modem cable.";
+    - Network serial port (all systems, no driver): set the port to \"rfc2217:127.0.0.1:4001\" (Choose > \
+      Network serial port) and open rfc2217://127.0.0.1:4001 in your application. Works with pyserial \
+      (serial_for_url) and other serial libraries that support RFC 2217. Baud rate and other settings the \
+      application sets are checked against the device's.\n\
+    - Linux / macOS: \"virtual\" creates a real-looking port (e.g. /dev/pts/3), shown in the status once \
+      started. On Windows \"virtual\" becomes a network serial port on a free local port.\n\
+    - Applications that can only open a COM port: two USB-serial adapters connected by a null-modem cable.";
 
 pub const REFERENCE: &str = r#"TEXT MESSAGES
   {name}            value of a data field

@@ -188,3 +188,83 @@ async fn modbus_over_virtual_serial_port() {
     let crc = Algo::Crc16Modbus.compute(&buf[..7]);
     assert_eq!(buf[7..], [(crc & 0xFF) as u8, (crc >> 8) as u8]);
 }
+
+/// Removes Telnet commands from what an RFC 2217 server sent and undoes the 0xFF escaping.
+fn telnet_data(raw: &[u8]) -> Vec<u8> {
+    let (mut out, mut i) = (vec![], 0);
+    while i < raw.len() {
+        match (raw[i], raw.get(i + 1).copied()) {
+            (0xFF, Some(0xFF)) => {
+                out.push(0xFF);
+                i += 2;
+            }
+            (0xFF, Some(250)) => {
+                // IAC SB ... IAC SE
+                while !(raw[i] == 0xFF && raw.get(i + 1) == Some(&240)) {
+                    i += 1;
+                }
+                i += 2;
+            }
+            (0xFF, Some(_)) => i += 3,
+            (b, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Works on every OS: no virtual port driver, the application connects over TCP.
+#[tokio::test]
+async fn modbus_over_rfc2217_network_serial_port() {
+    let port = free_port();
+    let engine = Engine::new(tokio::runtime::Handle::current());
+    let id = engine.add(preset_with("modbus-rtu-sensor", |p| {
+        p.reply[0].delay_ms = 0;
+        if let periphsim_core::Transport::Serial { port: name, .. } = &mut p.transport {
+            *name = format!("rfc2217:127.0.0.1:{port}");
+        }
+    }));
+    // 255 = 0x00FF: the 0xFF byte must be doubled on the wire and arrive once.
+    engine.set_override(id, "temp", Some("255".into()));
+    engine.start(id).unwrap();
+    let url = format!("rfc2217://127.0.0.1:{port}");
+    for _ in 0..200 {
+        if engine.status(id).unwrap().detail.contains(&url) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(engine.status(id).unwrap().detail.contains(&url), "{:?}", engine.status(id));
+
+    let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    // Agree to COM-PORT-OPTION, then set 9600 baud the way serial libraries do.
+    let mut hello = vec![0xFF, 251, 44, 0xFF, 250, 44, 1];
+    hello.extend_from_slice(&9600u32.to_be_bytes());
+    hello.extend_from_slice(&[0xFF, 240]);
+    s.write_all(&hello).await.unwrap();
+    s.write_all(&[0x01, 0x03, 0x00, 0x00, 0x00, 0x02, 0xC4, 0x0B]).await.unwrap();
+
+    let mut raw = vec![];
+    let mut buf = [0u8; 256];
+    let data = timeout(Duration::from_secs(3), async {
+        loop {
+            let n = s.read(&mut buf).await.unwrap();
+            assert!(n > 0, "server closed");
+            raw.extend_from_slice(&buf[..n]);
+            let d = telnet_data(&raw);
+            if d.len() >= 9 {
+                return d;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(&data[..5], &[0x01, 0x03, 0x04, 0x00, 0xFF]);
+    let crc = Algo::Crc16Modbus.compute(&data[..7]);
+    assert_eq!(data[7..9], [(crc & 0xFF) as u8, (crc >> 8) as u8]);
+    // The baud rate was acknowledged (SERVER_SET_BAUDRATE = 101).
+    assert!(raw.windows(3).any(|w| w == [250, 44, 101]));
+    engine.stop_all();
+}

@@ -8,7 +8,9 @@ pub mod api;
 mod device;
 #[cfg(unix)]
 mod pty;
+mod rfc2217;
 mod transport;
+pub use transport::RFC2217_PREFIX;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

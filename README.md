@@ -24,7 +24,8 @@ describe that protocol once in a small TOML profile and then:
 ## Features
 
 - **Transports:** TCP server, TCP client (with reconnect), UDP, and serial (RS232/RS485) through real
-  COM ports or **virtual ports** (a pseudo terminal on Linux/macOS, a com0com pair on Windows).
+  COM ports, a **network serial port** (RFC 2217, no driver, any OS) or a pseudo terminal on
+  Linux/macOS.
 - **Frames:** text templates (`"{status},GS,{weight:+09.1}kg\r\n"`) or byte layouts
   (`["@len:u8", "00 EE 00", "{epc:hex}", "@crc16_mcrf4xx:le"]`) with computed lengths and checksums
   (sum8, xor8, lrc8, CRC-16 Modbus/MCRF4XX/CCITT/XMODEM, CRC-32).
@@ -107,7 +108,7 @@ name = "Scale (continuous)"
 
 [transport]
 kind = "serial"
-port = "virtual"          # or "COM5", "/dev/ttyUSB0", "virtual:/tmp/ttyScale"
+port = "virtual"          # or "COM5", "/dev/ttyUSB0", "rfc2217:127.0.0.1:4001"
 baud = 9600
 
 [fields.weight]
@@ -131,14 +132,22 @@ mode = "interval"
 interval_ms = 200
 ```
 
-## Virtual serial ports
+## Serial ports without hardware
 
+- **Network serial port (any OS, no driver):** `port = "rfc2217:127.0.0.1:4001"` (in the UI: *Port >
+  Choose > Network serial port*). The device is served with RFC 2217 (Telnet Com Port Control), the
+  standard way to share a serial port over TCP. Open `rfc2217://127.0.0.1:4001` in your application,
+  e.g. `serial.serial_for_url("rfc2217://127.0.0.1:4001", baudrate=9600)` in pyserial, or any serial
+  library or port redirector with RFC 2217 support. The baud rate, data bits, parity and stop bits the
+  application sets are checked against the device's and a mismatch is noted in the monitor. One
+  application at a time, like a COM port. Use `0.0.0.0` to allow other computers.
 - **Linux / macOS:** `port = "virtual"` creates a pseudo terminal. Open the path shown in the status
   line (for example `/dev/pts/3`) in your application, or use `port = "virtual:/tmp/ttyScale"` to get
   a stable symlink.
-- **Windows:** creating COM ports needs a driver. Install [com0com](https://com0com.sourceforge.net/),
-  create a pair (for example `COM5 <-> COM6`), set `port = "COM5"` in the profile and open `COM6` in
-  your application. A USB-serial adapter pair with a null-modem cable works too.
+- **Windows:** a COM port that any program can open can only be created by a kernel driver, which
+  periphsim does not install. `port = "virtual"` therefore becomes a network serial port on a free
+  local TCP port (the status line shows its address). For an application that can only open `COMx`,
+  connect two USB-serial adapters with a null-modem cable and use one in periphsim.
 
 ## Control API
 

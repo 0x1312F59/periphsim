@@ -22,12 +22,16 @@ description = "free text"            # optional
 | `tcp_server` | `bind = "0.0.0.0:4001"`, `max_clients` | Listens; frames go to every connected client. |
 | `tcp_client` | `connect = "127.0.0.1:2077"`, `reconnect_ms = 2000` | Dials out and keeps redialling, like RFID readers in client mode. |
 | `udp` | `bind = "0.0.0.0:0"`, `target = "127.0.0.1:10110"` | Sends datagrams to `target`. Replies go back to whoever sent the request. Without a target, frames go to every address that has sent something. |
-| `serial` | `port`, `baud = 9600`, `data_bits = 8`, `parity = "none"\|"odd"\|"even"`, `stop_bits = 1\|2`, `flow = "none"\|"software"\|"hardware"` | Real or virtual COM port. |
+| `serial` | `port`, `baud = 9600`, `data_bits = 8`, `parity = "none"\|"odd"\|"even"`, `stop_bits = 1\|2`, `flow = "none"\|"software"\|"hardware"` | Real COM port, network serial port (RFC 2217) or virtual port. |
 
 Serial `port` values:
 
-- `"COM5"`, `"/dev/ttyUSB0"`: a real port, a USB-serial adapter, or one end of a com0com pair.
+- `"COM5"`, `"/dev/ttyUSB0"`: a real port or a USB-serial adapter.
+- `"rfc2217:127.0.0.1:4001"`: a network serial port (RFC 2217) on that TCP address; the application
+  opens `rfc2217://127.0.0.1:4001`. No driver, any OS, one client at a time. The line settings the
+  client sets are compared with `baud`/`data_bits`/`parity`/`stop_bits`.
 - `"virtual"` (Linux/macOS): creates a pseudo terminal. The status line shows its path (`/dev/pts/N`).
+  On Windows it becomes a network serial port on a free port of 127.0.0.1.
 - `"virtual:/tmp/ttyScale"`: the same, plus a symlink with a fixed name your application can be configured with.
 
 Every transport retries on failure (port busy, peer away, cable pulled) until the device is stopped.

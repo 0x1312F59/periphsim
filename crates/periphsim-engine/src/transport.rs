@@ -33,6 +33,9 @@ pub(crate) enum LinkEvent {
     Data(PeerId, Vec<u8>),
 }
 
+/// Serial port name for a network serial port: `rfc2217:127.0.0.1:4001`.
+pub const RFC2217_PREFIX: &str = "rfc2217:";
+
 const RETRY: Duration = Duration::from_secs(2);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -396,6 +399,9 @@ impl SerialCfg {
 }
 
 async fn serial(mut io: Io, cfg: SerialCfg) {
+    if let Some(addr) = rfc2217_addr(&cfg.port, cfg!(windows)) {
+        return rfc2217_server(io, &cfg, addr).await;
+    }
     loop {
         match open_serial(&cfg) {
             Ok((stream, label, detail)) => {
@@ -465,7 +471,127 @@ fn open_virtual(link: Option<&str>) -> Result<Opened, String> {
 
 #[cfg(not(unix))]
 fn open_virtual(_link: Option<&str>) -> Result<Opened, String> {
-    Err("virtual ports need a driver on Windows: install com0com, create a pair (e.g. COM5<->COM6), \
-         set port = \"COM5\" here and open COM6 in your application"
+    Err("Windows has no virtual COM ports without a driver: use port \"rfc2217:127.0.0.1:4001\" and open \
+         rfc2217://127.0.0.1:4001 in your application, or connect two USB-serial adapters with a null-modem cable"
         .into())
+}
+
+/// The address to serve RFC 2217 on, if the port is a network serial port. On Windows, where a
+/// virtual COM port would need a driver, `virtual` becomes one on a free local TCP port.
+fn rfc2217_addr(port: &str, windows: bool) -> Option<String> {
+    if let Some(addr) = port.strip_prefix(RFC2217_PREFIX) {
+        return Some(addr.trim_start_matches("//").to_string());
+    }
+    (windows && (port == "virtual" || port.starts_with("virtual:"))).then(|| "127.0.0.1:0".to_string())
+}
+
+/// A serial device shared over TCP with RFC 2217, so applications open it as
+/// `rfc2217://host:port` without a virtual COM port driver. One client at a time, like a COM port.
+async fn rfc2217_server(mut io: Io, cfg: &SerialCfg, bind: String) {
+    use crate::rfc2217::{Line, Session, escape};
+    let listener = loop {
+        match TcpListener::bind(&bind).await {
+            Ok(l) => break l,
+            Err(e) => {
+                io.tap.state(LinkState::Error, format!("cannot listen on {bind}: {e} (retrying)"));
+                if !io.idle(RETRY).await {
+                    return;
+                }
+            }
+        }
+    };
+    let local = listener.local_addr().map(|a| a.to_string()).unwrap_or(bind);
+    let device = Line::new(cfg.baud, cfg.data_bits, cfg.parity, cfg.stop_bits);
+    let waiting = format!("network serial port ready: open rfc2217://{local} in your application ({})", cfg.line());
+    io.tap.state(LinkState::Waiting, waiting.clone());
+    loop {
+        let (stream, addr) = tokio::select! {
+            _ = io.cancel.cancelled() => return,
+            acc = listener.accept() => match acc {
+                Ok(a) => a,
+                Err(_) => continue,
+            },
+            cmd = io.rx.recv() => match cmd {
+                None => return,
+                Some(TxCmd::Send { .. }) => { io.tap.dropped(); continue }
+                Some(TxCmd::Disconnect) => continue,
+            },
+        };
+        let _ = stream.set_nodelay(true);
+        let label = addr.to_string();
+        let (mut r, mut w) = stream.into_split();
+        let mut session = Session::new(device, cfg.flow);
+        let peer = io.new_peer();
+        io.tap.peer_up(&label);
+        io.tap.log(format!("client {label} opened the port"));
+        io.tap.state(LinkState::Ready, format!("rfc2217://{local} opened by {label} ({})", cfg.line()));
+        let _ = io.link.send(LinkEvent::Connected(peer)).await;
+        let mut buf = vec![0u8; 4096];
+        let end = match timeout(WRITE_TIMEOUT, w.write_all(&session.greeting())).await {
+            Ok(Ok(())) => loop {
+                tokio::select! {
+                    _ = io.cancel.cancelled() => break End::Stopping,
+                    // A second application: a COM port can only be open once.
+                    acc = listener.accept() => if let Ok((other, a)) = acc {
+                        drop(other);
+                        io.tap.log(format!("refused {a}: the port is already open by {label}"));
+                    },
+                    n = r.read(&mut buf) => match n {
+                        Ok(0) => break End::Lost("closed by the application".into()),
+                        Err(e) => break End::Lost(e.to_string()),
+                        Ok(n) => {
+                            let fed = session.feed(&buf[..n]);
+                            for note in fed.notes {
+                                io.tap.log(note);
+                            }
+                            if !fed.reply.is_empty()
+                                && !matches!(timeout(WRITE_TIMEOUT, w.write_all(&fed.reply)).await, Ok(Ok(())))
+                            {
+                                break End::Lost("write failed".into());
+                            }
+                            if !fed.data.is_empty() {
+                                io.tap.traffic(Dir::In, &label, &fed.data);
+                                let _ = io.link.send(LinkEvent::Data(peer, fed.data)).await;
+                            }
+                        }
+                    },
+                    cmd = io.rx.recv() => match cmd {
+                        None => break End::Stopping,
+                        Some(TxCmd::Disconnect) => break End::Disconnect,
+                        Some(TxCmd::Send { bytes, .. }) => match timeout(WRITE_TIMEOUT, w.write_all(&escape(&bytes))).await {
+                            Ok(Ok(())) => io.tap.traffic(Dir::Out, &label, &bytes),
+                            Ok(Err(e)) => break End::Lost(e.to_string()),
+                            Err(_) => {
+                                io.tap.dropped();
+                                io.tap.log("write timed out, frame dropped (is the application reading?)");
+                            }
+                        },
+                    },
+                }
+            },
+            _ => End::Lost("could not greet the client".into()),
+        };
+        io.tap.peer_down(&label);
+        let _ = io.link.send(LinkEvent::Disconnected(peer)).await;
+        match end {
+            End::Stopping => return,
+            End::Lost(e) => io.tap.log(format!("client {label} closed the port: {e}")),
+            End::Disconnect => io.tap.log(format!("dropped {label} on request")),
+        }
+        io.tap.state(LinkState::Waiting, waiting.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rfc2217_addr;
+
+    #[test]
+    fn network_serial_ports() {
+        assert_eq!(rfc2217_addr("rfc2217:0.0.0.0:4001", false).as_deref(), Some("0.0.0.0:4001"));
+        assert_eq!(rfc2217_addr("rfc2217://127.0.0.1:4001", true).as_deref(), Some("127.0.0.1:4001"));
+        assert_eq!(rfc2217_addr("virtual", true).as_deref(), Some("127.0.0.1:0"));
+        assert_eq!(rfc2217_addr("virtual", false), None);
+        assert_eq!(rfc2217_addr("COM3", true), None);
+    }
 }
