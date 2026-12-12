@@ -34,7 +34,7 @@ describe that protocol once in a small TOML profile and then:
   batched requests are buffered per peer.
 - **Fault injection:** delay, jitter, drop, corrupt, junk prefix and split, all changeable while
   running.
-- **Desktop UI:** a regular desktop window (menu bar, toolbar, device list, status bar) and per
+- **Desktop UI:** a fixed-size desktop window (menu bar, toolbar, device list, status bar; no resizing) and per
   device a *Run* tab (send, fixed values, raw bytes, faults, monitor) and a *Settings* tab where every
   part of the device is a form with a live preview. No TOML needed; the text form stays available
   for experts.

@@ -23,6 +23,12 @@ use theme::{self as c, FACE};
 
 const SESSION_FILE: &str = "periphsim-session.toml";
 
+/// The window has one fixed size (no resizing, no maximize). On a screen too small for it, it is
+/// shrunk once at startup to fit and then stays fixed at that size.
+const WINDOW_SIZE: [f32; 2] = [1200.0, 760.0];
+/// Width of the device list on the left.
+const SIDEBAR_WIDTH: f32 = 290.0;
+
 const NEW: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::N);
 const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const APPLY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
@@ -35,8 +41,11 @@ pub fn run(files: Vec<PathBuf>) -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("periphsim - peripheral simulator")
-            .with_inner_size([1200.0, 780.0])
-            .with_min_inner_size([860.0, 540.0]),
+            .with_inner_size(WINDOW_SIZE)
+            .with_min_inner_size(WINDOW_SIZE)
+            .with_max_inner_size(WINDOW_SIZE)
+            .with_resizable(false)
+            .with_maximize_button(false),
         ..Default::default()
     };
     eframe::run_native(
@@ -103,6 +112,8 @@ pub struct App {
     show_api: bool,
     help: Option<HelpTab>,
     show_about: bool,
+    /// The window was checked against the screen size.
+    fitted: bool,
 }
 
 impl App {
@@ -130,6 +141,7 @@ impl App {
             show_api: false,
             help: None,
             show_about: false,
+            fitted: false,
         };
         if app.session.exists() {
             match session::load(&app.session) {
@@ -415,6 +427,26 @@ impl App {
     }
 }
 
+impl App {
+    /// Shrinks the fixed window once if the screen (minus taskbar and title bar) is smaller.
+    fn fit_to_screen(&mut self, ctx: &egui::Context) {
+        if self.fitted {
+            return;
+        }
+        let Some(screen) = ctx.input(|i| i.viewport().monitor_size) else { return };
+        self.fitted = true;
+        let want = egui::Vec2::from(WINDOW_SIZE);
+        let fit = want.min(screen - egui::vec2(24.0, 96.0)).max(egui::vec2(900.0, 560.0));
+        if fit != want {
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(fit));
+            ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(fit));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(fit));
+            let pos = ((screen - fit) / 2.0 - egui::vec2(0.0, 16.0)).max(egui::Vec2::ZERO);
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos.to_pos2()));
+        }
+    }
+}
+
 impl Drop for App {
     fn drop(&mut self) {
         self.save_session();
@@ -429,6 +461,7 @@ impl eframe::App for App {
         if self.devices.iter().any(|d| self.engine.is_running(d.id)) {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
+        self.fit_to_screen(&ctx);
         self.shortcuts(&ctx);
 
         let white = egui::Frame::new().fill(c::WINDOW).inner_margin(egui::Margin::symmetric(6, 3));
@@ -445,9 +478,8 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(FACE).inner_margin(egui::Margin::symmetric(6, 4)))
             .show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("devices")
-            .resizable(true)
-            .default_size(300.0)
-            .size_range(200.0..=460.0)
+            .resizable(false)
+            .exact_size(SIDEBAR_WIDTH)
             .frame(egui::Frame::new().fill(FACE).inner_margin(egui::Margin { left: 10, right: 8, top: 10, bottom: 8 }))
             .show(ui, |ui| self.device_list(ui));
         egui::CentralPanel::default()
@@ -784,7 +816,10 @@ impl App {
             ui.label(c::bold(&profile.name).size(15.0));
             ui.add_space(8.0);
             c::lamp_ui(ui, if running { st.state } else { LinkState::Stopped });
-            ui.label(RichText::new(&st.detail).color(if running { c::state_color(st.state) } else { c::GRAY_TEXT }));
+            // The window has a fixed width: cut long states off (full text on hover) instead of
+            // letting them widen the page.
+            let color = if running { c::state_color(st.state) } else { c::GRAY_TEXT };
+            ui.add(egui::Label::new(RichText::new(&st.detail).color(color)).truncate()).on_hover_text(&st.detail);
         });
         ui.horizontal(|ui| {
             ui.label(RichText::new(profile.transport.summary()).color(c::GRAY_TEXT));
@@ -1012,9 +1047,12 @@ impl App {
     fn help_window(&mut self, ctx: &egui::Context) {
         let Some(mut tab) = self.help else { return };
         let mut open = true;
-        egui::Window::new("periphsim Help").open(&mut open).default_size([640.0, 520.0]).frame(dialog_frame()).show(
-            ctx,
-            |ui| {
+        egui::Window::new("periphsim Help")
+            .open(&mut open)
+            .resizable(false)
+            .fixed_size([640.0, 500.0])
+            .frame(dialog_frame())
+            .show(ctx, |ui| {
                 c::tabs(ui, &mut tab, &[(HelpTab::QuickStart, "Quick start"), (HelpTab::Reference, "Message format")]);
                 egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| match tab {
                     HelpTab::QuickStart => {
@@ -1032,8 +1070,7 @@ impl App {
                         ui.label(RichText::new(help::REFERENCE).monospace());
                     }
                 });
-            },
-        );
+            });
         self.help = open.then_some(tab);
     }
 
@@ -1089,7 +1126,7 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let dir = std::env::temp_dir().join(format!("periphsim-mon-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut harness = egui_kittest::Harness::builder().with_size([1200.0, 780.0]).build_eframe(|cc| {
+        let mut harness = egui_kittest::Harness::builder().with_size(WINDOW_SIZE).build_eframe(|cc| {
             c::setup(&cc.egui_ctx);
             App::with_session(vec![], dir.join("session.toml")).unwrap()
         });
@@ -1128,7 +1165,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let session = dir.join("session.toml");
-        let mut harness = egui_kittest::Harness::builder().with_size([1280.0, 800.0]).wgpu().build_eframe(|cc| {
+        let mut harness = egui_kittest::Harness::builder().with_size(WINDOW_SIZE).wgpu().build_eframe(|cc| {
             c::setup(&cc.egui_ctx);
             App::with_session(vec![], session).unwrap()
         });
@@ -1196,6 +1233,20 @@ mod tests {
             }
             harness.render().expect("render").save(format!("../../target/shots/{file}.png")).unwrap();
         }
+        // A TCP client with nothing listening: the status must explain what to do and still fit.
+        {
+            let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+            let app = harness.state_mut();
+            let mut p = presets::get("rfid-uhf-tcp-client").unwrap().profile();
+            p.transport = periphsim_core::Transport::TcpClient { connect: closed.to_string(), reconnect_ms: 2000 };
+            app.add_device(p, true);
+            app.selected = Some(app.devices.len() - 1);
+        }
+        for _ in 0..20 {
+            harness.step();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        harness.render().expect("render").save("../../target/shots/client-refused.png").unwrap();
         harness.state_mut().selected = Some(1);
 
         harness.state_mut().new_device = Some(NewDevice { template: 1, name: String::new() });

@@ -154,6 +154,10 @@ async fn tcp_client(mut io: Io, addr: String, retry: Duration) {
                 }
                 io.tap.state(LinkState::Waiting, format!("reconnecting to {addr}"));
             }
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => io.tap.state(
+                LinkState::Waiting,
+                format!("nothing listening on {addr}: start your server there, or use TCP server mode (retrying)"),
+            ),
             Ok(Err(e)) => {
                 io.tap.state(LinkState::Waiting, format!("cannot connect to {addr}: {e} (retrying)"));
             }

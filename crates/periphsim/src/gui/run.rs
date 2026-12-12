@@ -19,8 +19,6 @@ pub struct State {
     pub overrides: IndexMap<String, (bool, String)>,
     /// Values that went into the last message.
     pub values: IndexMap<String, String>,
-    /// Height of the monitor below the controls, changed with the splitter.
-    pub monitor_height: f32,
 }
 
 impl State {
@@ -32,7 +30,6 @@ impl State {
             raw_hex: false,
             overrides: IndexMap::new(),
             values: IndexMap::new(),
-            monitor_height: 250.0,
         };
         s.sync(profile);
         s
@@ -53,15 +50,14 @@ impl State {
 
 pub fn show(ui: &mut Ui, st: &mut State, monitor: &mut Monitor, engine: &Engine, id: DeviceId, profile: &Profile) {
     let running = engine.is_running(id);
-    // Fixed split: controls on top (scrolling), a drag handle, then the monitor. Every part gets an
-    // exact height, so the monitor can never grow over the controls.
-    const HANDLE: f32 = 7.0;
-    // Two item gaps: controls | handle | monitor.
+    // Fixed split: controls on top (scrolling), a divider, then the monitor. Every part gets an
+    // exact height, so the monitor can never grow over the controls. The split is not adjustable.
+    const DIVIDER: f32 = 7.0;
+    // Two item gaps: controls | divider | monitor.
     let total = ui.available_height() - 2.0 * ui.spacing().item_spacing.y;
     let width = ui.available_width();
-    let max_monitor = (total - 140.0 - HANDLE).max(120.0);
-    st.monitor_height = st.monitor_height.clamp(120.0, max_monitor);
-    let top_height = (total - st.monitor_height - HANDLE).max(0.0);
+    let monitor_height = (total * 0.42).max(120.0);
+    let top_height = (total - monitor_height - DIVIDER).max(0.0);
 
     ui.allocate_ui_with_layout(egui::vec2(width, top_height), egui::Layout::top_down(egui::Align::Min), |ui| {
         ui.set_min_size(egui::vec2(width, top_height));
@@ -86,18 +82,12 @@ pub fn show(ui: &mut Ui, st: &mut State, monitor: &mut Monitor, engine: &Engine,
         );
     });
 
-    let (handle, resp) = ui.allocate_exact_size(egui::vec2(width, HANDLE), egui::Sense::drag());
-    let resp = resp.on_hover_cursor(egui::CursorIcon::ResizeVertical);
-    if resp.dragged() {
-        st.monitor_height = (st.monitor_height - resp.drag_delta().y).clamp(120.0, max_monitor);
-    }
-    let color = if resp.hovered() || resp.dragged() { c::ACCENT } else { c::BORDER };
+    let (divider, _) = ui.allocate_exact_size(egui::vec2(width, DIVIDER), egui::Sense::hover());
     ui.painter().line_segment(
-        [egui::pos2(handle.left(), handle.center().y), egui::pos2(handle.right(), handle.center().y)],
-        egui::Stroke::new(if resp.hovered() || resp.dragged() { 2.0 } else { 1.0 }, color),
+        [egui::pos2(divider.left(), divider.center().y), egui::pos2(divider.right(), divider.center().y)],
+        egui::Stroke::new(1.0, c::BORDER),
     );
 
-    let monitor_height = st.monitor_height;
     ui.allocate_ui_with_layout(egui::vec2(width, monitor_height), egui::Layout::top_down(egui::Align::Min), |ui| {
         monitor.ui(ui, id, monitor_height);
     });
