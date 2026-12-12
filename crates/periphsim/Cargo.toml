@@ -13,8 +13,8 @@ clap = { version = "4.6.10", features = ["derive"] }
 eframe = "0.38.0"
 egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 indexmap = "2.14.2"
-periphsim-core = { version = "0.1.1", path = "../periphsim-core" }
-periphsim-engine = { version = "0.1.1", path = "../periphsim-engine" }
+periphsim-core = { version = "0.1.2", path = "../periphsim-core" }
+periphsim-engine = { version = "0.1.2", path = "../periphsim-engine" }
 rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.54.1", features = ["full"] }
